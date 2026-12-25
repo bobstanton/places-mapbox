@@ -1,5 +1,7 @@
+import type { PartialPlacesResultsCallback, PlaceSearchOptions } from "places-shared/services";
 import { Place } from "places-shared/place";
 import { Coordinate, PlacesBoundingBox } from "places-shared/geo";
+import { km } from "places-shared/units";
 import { IPlaceExtensionSettings } from "places-shared/settings";
 import { IPlacesService, lookupPlaceWithNearOrInQuery } from "places-shared/services";
 import { logger, removeRedundantPlaceAddressParts } from "places-shared/utils";
@@ -27,28 +29,23 @@ export default class MapboxApiService implements IPlacesService {
     this.sessionToken = getObsidianSessionToken();
   }
 
-  public async lookupPlace(query: string): Promise<Place[]> {
+  public async lookupPlace(query: string, _onPartialResults?: PartialPlacesResultsCallback, options?: PlaceSearchOptions): Promise<Place[]> {
     return lookupPlaceWithNearOrInQuery(query, {
-      search: (searchText, proximity) => this.executeSearch(searchText, proximity ? [proximity.longitude, proximity.latitude] : undefined),
+      search: (searchText, proximity) => this.executeSearch(searchText, proximity ? [proximity.longitude, proximity.latitude] : undefined, options),
       geocodeLocation: async (location) => {
         const bounds = await this.geocodeLocationBounds(location);
 
         return bounds ? { bounds } : null;
       },
-      searchInBounds: (searchText, bounds) => this.lookupPlaceInBounds(searchText, bounds),
+      searchInBounds: (searchText, bounds) => this.lookupPlaceInBounds(searchText, bounds, undefined, options),
       combineFallbackQuery: (poi: string, location: string) => `${poi}, ${location}`,
       filterBoundedResults: false,
     });
   }
 
-  public async lookupPlaceInBounds(query: string, bounds: PlacesBoundingBox): Promise<Place[]> {
+  public async lookupPlaceInBounds(query: string, bounds: PlacesBoundingBox, _onPartialResults?: PartialPlacesResultsCallback, options?: PlaceSearchOptions): Promise<Place[]> {
     try {
-      const searchOptions: {
-        sessionToken: SessionToken;
-        types: string;
-        country?: string;
-        bbox: [number, number, number, number];
-      } = {
+      const searchOptions: Parameters<SearchBoxCore["suggest"]>[1] = {
         sessionToken: this.sessionToken,
         types: "place,poi,address",
         bbox: [bounds.minLng, bounds.minLat, bounds.maxLng, bounds.maxLat]
@@ -60,6 +57,7 @@ export default class MapboxApiService implements IPlacesService {
 
       logger.scope('Places').debug('[Mapbox] lookupPlaceInBounds with bbox:', searchOptions.bbox);
 
+      if (options?.poiCategoryExclusions?.length) searchOptions.poi_category_exclusions = options.poiCategoryExclusions.join(",");
       const suggestResult = await this.searchBoxCore.suggest(query, searchOptions);
 
       const places: Place[] = suggestResult.suggestions.map((suggestion) =>
@@ -102,19 +100,11 @@ export default class MapboxApiService implements IPlacesService {
       return new PlacesBoundingBox(minLat, minLng, maxLat, maxLng);
     }
 
-    return PlacesBoundingBox.fromCoordinates([{
-      latitude: feature.properties.coordinates.latitude,
-      longitude: feature.properties.coordinates.longitude
-    }], 2.0);
+    return PlacesBoundingBox.aroundPoint({ latitude: feature.properties.coordinates.latitude, longitude: feature.properties.coordinates.longitude }, km(2));
   }
 
-  private async executeSearch(query: string, proximity?: [number, number]): Promise<Place[]> {
-    const searchOptions: {
-      sessionToken: SessionToken;
-      types: string;
-      country?: string;
-      proximity?: [number, number];
-    } = {
+  private async executeSearch(query: string, proximity?: [number, number], options?: PlaceSearchOptions): Promise<Place[]> {
+    const searchOptions: Parameters<SearchBoxCore["suggest"]>[1] = {
       sessionToken: this.sessionToken,
       types: "place,poi,address"
     };
@@ -128,6 +118,7 @@ export default class MapboxApiService implements IPlacesService {
     }
 
     try {
+      if (options?.poiCategoryExclusions?.length) searchOptions.poi_category_exclusions = options.poiCategoryExclusions.join(",");
       const suggestResult = await this.searchBoxCore.suggest(query, searchOptions);
 
       const places: Place[] = suggestResult.suggestions.map((suggestion) =>
@@ -159,22 +150,18 @@ export default class MapboxApiService implements IPlacesService {
       source: "mapbox",
       attribution,
       resolvePlace: async (): Promise<Place> => {
-        try {
-          const retrieveResults = await this.searchBoxCore.retrieve(suggestion, {
-            sessionToken: this.sessionToken
-          });
-          const feature = retrieveResults.features[0];
+        const retrieveResults = await this.searchBoxCore.retrieve(suggestion, {
+          sessionToken: this.sessionToken
+        });
+        const feature = retrieveResults.features[0];
 
-          return {
-            ...place,
-            latitude: feature.properties.coordinates.latitude,
-            longitude: feature.properties.coordinates.longitude,
-            coordinatesPending: false,
-            resolvePlace: undefined
-          };
-        } catch {
-          return place;
-        }
+        return {
+          ...place,
+          latitude: feature.properties.coordinates.latitude,
+          longitude: feature.properties.coordinates.longitude,
+          coordinatesPending: false,
+          resolvePlace: undefined
+        };
       }
     };
 

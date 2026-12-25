@@ -1,11 +1,12 @@
+import { closeTileBridge } from './TileBridge';
 import { App, Plugin } from "obsidian";
 import { IPlaceExtensionSettings, IPlacesExtensionHostSettings } from "places-shared/settings";
 import { IPlacePluginExtension, IPlacePluginExtensionExports, registerPlaceExtensionLifecycle, settingsOnlyExports, PLACES_EXTENSION_API_VERSION, type ExtensionSettingsGroup } from "places-shared/obsidian/services";
-import { Utilities, configureRequestLogging } from "places-shared/utils";
+import { configureRequestLogging } from "places-shared/utils";
 import { apiKeySettingItem, countrySettingItem, settingsPageStatus, styleDropdownItem } from "places-shared/obsidian/ui";
 import "./styles.css";
 import MapboxApiService from "./MapboxApiService";
-import { MapboxMapBlockProcessor } from "./MapboxMapBlockProcessor";
+import { MapboxMapBlockProcessor, loadMapbox } from "./MapboxMapBlockProcessor";
 import { MapboxElevationService } from "./MapboxElevationService";
 import { MapboxRouteOverlayService } from "./MapboxRouteOverlayService";
 import { MapboxSnapService } from "./MapboxSnapService";
@@ -14,24 +15,27 @@ import { buildImageAlignment } from "places-shared/obsidian/maplibre";
 import { MAPBOX_STYLES, DEFAULT_MAPBOX_STYLE, getMapboxStyleUrl } from "./MapboxStyles";
 import { PROVIDER_ICON } from "./provider-icon";
 import "mapbox-gl/dist/mapbox-gl.css";
+import "places-shared/error-styles.css";
 import "places-shared/maplibre-styles.css";
+import { createMapboxOverlayPresets } from "places-mapbox/core";
 
 const DEFAULT_SETTINGS: IPlaceExtensionSettings = {
+  country: "us",
   defaultStyle: DEFAULT_MAPBOX_STYLE
 };
 
 export default class MapboxPlacePluginExtension extends Plugin implements IPlacePluginExtension {
+  readonly settingsDefaults = DEFAULT_SETTINGS;
   private mapBlockProcessor: MapboxMapBlockProcessor | null = null;
   // Obsidian 1.13 declares a public Plugin.settings; subclasses narrow its type.
-  settings: IPlaceExtensionSettings = DEFAULT_SETTINGS;
+  override settings: IPlaceExtensionSettings = { ...DEFAULT_SETTINGS };
 
-  onload() {
-    registerPlaceExtensionLifecycle(this);
+  override onload() {
+    registerPlaceExtensionLifecycle(this, PROVIDER_ICON);
   }
 
   getPlaceExports(app: App, extensionSettings: IPlaceExtensionSettings, mainSettings: IPlacesExtensionHostSettings): IPlacePluginExtensionExports {
     configureRequestLogging(mainSettings.developerMode);
-    Utilities.applyDefaults(extensionSettings, DEFAULT_SETTINGS);
     this.settings = extensionSettings;
 
     if (!extensionSettings.apiKey) {
@@ -42,7 +46,9 @@ export default class MapboxPlacePluginExtension extends Plugin implements IPlace
     const mapBlockProcessor = this.mapBlockProcessor;
     const placesService = new MapboxApiService(extensionSettings);
     const elevationService = new MapboxElevationService(extensionSettings);
+    const snap = new MapboxSnapService(extensionSettings);
     const routeOverlayService = new MapboxRouteOverlayService(extensionSettings);
+    const imageAlignment = buildImageAlignment(app, "Mapbox", (style) => getMapboxStyleUrl(style || extensionSettings.defaultStyle) ?? getMapboxStyleUrl(DEFAULT_MAPBOX_STYLE)!);
 
     return {
       apiVersion: PLACES_EXTENSION_API_VERSION,
@@ -57,17 +63,22 @@ export default class MapboxPlacePluginExtension extends Plugin implements IPlace
             tileCache: false
           },
           map: mapBlockProcessor,
-          imageAlignment: buildImageAlignment(app, "Mapbox", (style) => getMapboxStyleUrl(style || extensionSettings.defaultStyle) ?? getMapboxStyleUrl(DEFAULT_MAPBOX_STYLE)!),
+          imageAlignment: async (source, el, ctx, services) => {
+            await loadMapbox(extensionSettings.apiKey);
+            await imageAlignment(source, el, ctx, services);
+          },
           geocoding: {
             service: placesService,
             icon: PROVIDER_ICON
           },
           elevation: elevationService,
           routeOverlay: routeOverlayService,
-          snap: new MapboxSnapService(extensionSettings),
+          snap,
+          trackMatch: snap,
           terrain: new MapboxTerrainDemProvider(extensionSettings)
         }
       ],
+      overlayPresets: createMapboxOverlayPresets(() => extensionSettings.apiKey),
       settingsGroup: this.settingsGroup(extensionSettings)
     };
   }
@@ -76,12 +87,11 @@ export default class MapboxPlacePluginExtension extends Plugin implements IPlace
     return {
       heading: "Mapbox",
       ...settingsPageStatus(() => Boolean(settings.apiKey?.trim())),
-      reloadOn: ["apiKey", "defaultStyle"],
+      reloadOn: ["apiKey", "defaultStyle", "country"],
       items: [
         apiKeySettingItem("Mapbox"),
-        countrySettingItem("Country to limit searches to (optional)"),
+        countrySettingItem(),
         styleDropdownItem({
-          desc: "Default map style for Mapbox maps",
           styles: MAPBOX_STYLES.map(style => ({ value: style.key, name: style.name })),
           fallbackStyle: DEFAULT_MAPBOX_STYLE
         }),
@@ -89,7 +99,8 @@ export default class MapboxPlacePluginExtension extends Plugin implements IPlace
     };
   }
 
-  onunload() {
+  override onunload() {
+    closeTileBridge();
     if (this.mapBlockProcessor) {
       this.mapBlockProcessor.cleanup();
     }

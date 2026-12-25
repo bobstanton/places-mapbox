@@ -38,31 +38,6 @@
   opacity: 1;
 }
 
-.places-overlay-alignment-buttons .places-floating-button {
-  padding: var(--size-2-2) var(--size-2-3);  
-  position: static;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-s);
-  cursor: var(--cursor);
-  color: var(--text-muted);
-  box-shadow: none;
-  transition: background-color 0.25s ease;
-  box-sizing: border-box;
-}
-
-.places-overlay-alignment-buttons .places-floating-button svg {
-  width: var(--icon-s);
-  height: var(--icon-s);
-}
-
-.places-overlay-alignment-buttons .places-floating-button:hover {
-  background: var(--background-modifier-hover);
-}
-
 .mapboxgl-popup {
   touch-action: pan-x pan-y pinch-zoom;
 }
@@ -119,4 +94,8 @@
 
 .mapboxgl-popup-close-button {
   touch-action: manipulation;
+}
+
+.mapboxgl-map .places-mapbox-overlay-logo {
+  display: none;
 }

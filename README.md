@@ -9,6 +9,7 @@ This is not a stand-alone plugin, to use, install along side [Places](https://co
 | Area                 | Request                                                      |
 | -------------------- | ------------------------------------------------------------ |
 | Map tiles and styles | Loads the selected map style, its glyphs, sprites, and tiles |
+| Remote PMTiles       | Reads metadata and tile ranges from the specified URL        |
 | POI search           | Resolves a search term to place suggestions and coordinates  |
 | Directions           | Builds a route between the waypoints in a block              |
 | Isochrones           | Builds reachability polygons around a center point           |

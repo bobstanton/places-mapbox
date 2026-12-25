@@ -1,8 +1,15 @@
+import { transform } from 'esbuild';
 import { readFile } from 'node:fs/promises';
 
 export const mapboxWorkerRegistryPlugin = {
   name: 'mapbox-worker-registry',
   setup(build) {
+    build.onResolve({ filter: /^places-tile-provider$/ }, () => ({ path: 'places-tile-provider', namespace: 'places' }));
+    build.onLoad({ filter: /.*/, namespace: 'places' }, async () => {
+      const file = new URL('./src/TileProvider.ts', import.meta.url);
+      const { code } = await transform(await readFile(file, 'utf8'), { loader: 'ts', format: 'esm', target: 'es2022' });
+      return { contents: code, loader: 'text', watchFiles: [file.pathname] };
+    });
     build.onLoad({ filter: /mapbox-gl[/\\]dist[/\\]mapbox-gl\.js$/ }, async ({ path }) => {
       const source = await readFile(path, 'utf8');
 

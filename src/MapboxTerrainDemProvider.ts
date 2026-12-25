@@ -7,6 +7,6 @@ export class MapboxTerrainDemProvider implements ITerrainDemProvider {
   constructor(private readonly extensionSettings: IPlaceExtensionSettings) {}
 
   getDemSource(): TerrainDemSpec | null {
-    return mapboxDemSource(this.extensionSettings.apiKey ?? '');
+    return mapboxDemSource(this.extensionSettings.apiKey);
   }
 }

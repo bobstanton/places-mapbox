@@ -2,6 +2,7 @@ import type { BasemapStyle, TerrainDemSpec } from 'places-shared/map';
 
 export const MAPBOX_STYLES: ReadonlyArray<BasemapStyle & { path: string; sdkOnly?: boolean }> = [
   { value: 'standard', name: 'Standard', path: 'standard', sdkOnly: true },
+  { value: 'standard-satellite', name: 'Standard Satellite', path: 'standard-satellite', sdkOnly: true },
   { value: 'streets', name: 'Streets', path: 'streets-v12' },
   { value: 'outdoors', name: 'Outdoors', path: 'outdoors-v12' },
   { value: 'light', name: 'Light', path: 'light-v11' },

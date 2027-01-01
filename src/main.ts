@@ -15,8 +15,6 @@ import { buildImageAlignment } from "places-shared/obsidian/maplibre";
 import { MAPBOX_STYLES, DEFAULT_MAPBOX_STYLE, getMapboxStyleUrl } from "./MapboxStyles";
 import { PROVIDER_ICON } from "./provider-icon";
 import "mapbox-gl/dist/mapbox-gl.css";
-import "places-shared/error-styles.css";
-import "places-shared/maplibre-styles.css";
 import { createMapboxOverlayPresets } from "places-mapbox/core";
 
 const DEFAULT_SETTINGS: IPlaceExtensionSettings = {

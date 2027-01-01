@@ -5,15 +5,23 @@ import { getMapboxStyleUrl, MAPBOX_STYLES } from "./MapboxStyles";
 
 let mapboxRuntime: Promise<typeof import("mapbox-gl").default> | undefined;
 
-function registerRuntime(mapboxgl: Pick<typeof import("mapbox-gl").default, 'Map' | 'Marker' | 'Popup' | 'LngLatBounds' | 'version'>): void {
-  setGlRuntime({
-    Map: mapboxgl.Map as unknown as MapGlRuntime['Map'],
-    Marker: mapboxgl.Marker as unknown as MapGlRuntime['Marker'],
-    Popup: mapboxgl.Popup as unknown as MapGlRuntime['Popup'],
-    LngLatBounds: mapboxgl.LngLatBounds as unknown as MapGlRuntime['LngLatBounds'],
-    addProtocol: registerTileProtocol,
-    getVersion: () => mapboxgl.version,
-  });
+type MapboxRuntime = Pick<typeof import("mapbox-gl").default, 'Map' | 'Marker' | 'Popup' | 'LngLatBounds' | 'version'>;
+
+function supportsGlRuntime(gl: MapboxRuntime): gl is MapboxRuntime & MapGlRuntime {
+  return typeof gl.Map.prototype.addSource === 'function'
+    && typeof gl.Map.prototype.addLayer === 'function'
+    && typeof gl.Map.prototype.queryRenderedFeatures === 'function'
+    && typeof gl.Marker.prototype.setLngLat === 'function'
+    && typeof gl.Marker.prototype.addTo === 'function'
+    && typeof gl.Popup.prototype.setDOMContent === 'function'
+    && typeof gl.Popup.prototype.addTo === 'function'
+    && typeof gl.LngLatBounds.prototype.extend === 'function'
+    && typeof gl.LngLatBounds.prototype.getCenter === 'function';
+}
+
+function registerRuntime(gl: MapboxRuntime): void {
+  if (!supportsGlRuntime(gl)) throw new Error('The Mapbox SDK is missing required map, marker, popup or bounds methods.');
+  setGlRuntime({ ...gl, addProtocol: registerTileProtocol, getVersion: () => gl.version });
 }
 
 export async function loadMapbox(accessToken: string): Promise<void> {

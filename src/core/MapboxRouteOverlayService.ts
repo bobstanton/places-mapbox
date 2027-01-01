@@ -1,3 +1,4 @@
+import { travelMatrixOverlay } from "places-shared/services";
 import { shape, arrayOf, optional, isText, isFiniteNumber, isRecord } from "places-shared/utils";
 import type * as GeoJSON from "geojson";
 import type { ProviderSettings, RouteHttpClient } from "places-shared/services";
@@ -26,6 +27,7 @@ function validContour(value: unknown): value is GeoJSON.Feature<GeoJSON.Polygon 
   return (type === 'Polygon' && polygon(coordinates)) || (type === 'MultiPolygon' && multiPolygon(coordinates));
 }
 
+const nullableNumber = (value: unknown): value is number | null => value === null || typeof value === "number";
 const validContours = shape({ features: arrayOf(validContour) });
 
 export class MapboxRouteOverlayService implements RouteOverlayService {
@@ -37,7 +39,7 @@ export class MapboxRouteOverlayService implements RouteOverlayService {
 
   getCapabilities(): RouteOverlayCapabilities {
     return {
-      routeOptimization: true,
+      matrix: true, routeOptimization: true,
       distanceIsochrones: true,
       polygonIsochrones: true,
       trafficIsochrones: true,
@@ -47,6 +49,13 @@ export class MapboxRouteOverlayService implements RouteOverlayService {
 
   async getDirectionsOverlay(request: DirectionsOverlayRequest): Promise<GeoJSON.FeatureCollection> {
     assertProviderApiKey(this.extensionSettings.apiKey, "Mapbox");
+    if (request.matrix) return travelMatrixOverlay(request, async points => {
+      const coordinates = points.map(p => `${p.longitude},${p.latitude}`).join(";");
+      const params = new URLSearchParams({ sources: "0", destinations: points.slice(1).map((_, i) => i + 1).join(";"), annotations: "duration,distance", access_token: this.extensionSettings.apiKey ?? "" });
+      const response = await executeRateLimited(mapboxRateLimits, "matrix", () => this.http({ url: `https://api.mapbox.com/directions-matrix/v1/${this.toMapboxProfile(request.mode)}/${coordinates}?${params.toString()}` }));
+      if (response.status >= 400) throw new Error(formatProviderApiError({ provider: "Mapbox", operation: "matrix", status: response.status, json: response.json, text: response.text }));
+      return responseJson(response, shape({ durations: arrayOf(arrayOf(nullableNumber)), distances: arrayOf(arrayOf(nullableNumber)) }));
+    });
     const features: GeoJSON.Feature[] = [];
 
     for (let index = 0; index < request.routes.length; index++) {
